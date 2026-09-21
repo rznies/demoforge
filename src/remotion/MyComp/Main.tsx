@@ -10,7 +10,7 @@ import {
   useVideoConfig,
 } from "remotion";
 import { z } from "zod";
-import { CompositionProps } from "../../../types/constants";
+import { CompositionProps, ScriptScene } from "../../../types/constants";
 import { BlurReveal } from "../../components/remocn/blur-reveal";
 import { GlassCodeBlock } from "../../components/remocn/glass-code-block";
 import { MeshGradientBg } from "../../components/remocn/mesh-gradient-bg";
@@ -94,11 +94,17 @@ const centerColumn: CSSProperties = {
   textAlign: "center",
 };
 
-export const Main = ({ title }: z.infer<typeof CompositionProps>) => {
+export const Main = ({ title, tagline, scenes }: z.infer<typeof CompositionProps>) => {
   const { fps } = useVideoConfig();
+  const script = toProductInput(title, tagline, scenes);
   const product = {
     ...demoProduct,
-    productName: title || demoProduct.productName,
+    productName: script.productName,
+    tagline: script.tagline,
+    features: script.features,
+    terminalLines: script.terminalLines,
+    code: script.code,
+    metrics: script.metrics,
   };
 
   return (
@@ -250,7 +256,7 @@ function MetricsScene({ product }: { product: typeof demoProduct }) {
       <div style={{ padding: "58px 82px", height: "100%" }}>
         <div style={{ position: "relative", height: 90 }}>
           <Typewriter
-            text="Hardcoded first. Dynamic later."
+            text={`${product.productName} — by the numbers.`}
             background="transparent"
             color="#fafafa"
             cursorColor="#14b8a6"
@@ -369,6 +375,60 @@ function SceneCaption({ text }: { text: string }) {
 
 function seconds(value: number, fps: number) {
   return Math.round(value * fps);
+}
+
+// Map a generated DemoForge script (or nothing) onto the scene content model.
+// Falls back to the built-in demo product so the homepage player keeps working.
+function toProductInput(
+  title?: string,
+  tagline?: string,
+  scenes?: z.infer<typeof ScriptScene>[]
+) {
+  const name = title || demoProduct.productName;
+  if (!scenes || scenes.length === 0) {
+    return {
+      productName: name,
+      tagline: tagline || demoProduct.tagline,
+      features: demoProduct.features,
+      terminalLines: demoProduct.terminalLines,
+      code: demoProduct.code,
+      metrics: demoProduct.metrics,
+    };
+  }
+  const byType = (t: string) => scenes.find((s) => s.scene_type === t);
+  const featureScene = byType("feature_list");
+  const codeScene = byType("code_demo");
+  const features = (featureScene?.content.bullets || []).slice(0, 4).map((bullet: string) => {
+    const parts = bullet.split(/[:–—-]/);
+    const head = (parts.length > 1 ? parts[0] : bullet.split(" ").slice(0, 4).join(" ")).trim();
+    return {
+      title: head.slice(0, 28) || "Highlight",
+      body: (parts.length > 1 ? parts.slice(1).join(":") : bullet).trim().slice(0, 120),
+    };
+  });
+  while (features.length < 4) features.push(demoProduct.features[features.length]);
+  const codeSnippet =
+    codeScene?.content.code_snippet && codeScene.content.code_snippet.trim().length > 0
+      ? codeScene.content.code_snippet
+      : demoProduct.code;
+  return {
+    productName: name,
+    tagline: tagline || byType("intro")?.content.title || demoProduct.tagline,
+    features,
+    terminalLines: [
+      { text: `npx demoforge render <repo>`, type: "command" as const, delay: 0 },
+      { text: `Analyzing ${name}...`, type: "log" as const, delay: 8 },
+      { text: `Script ready: ${scenes.length} scenes`, type: "success" as const, delay: 10 },
+      { text: `Rendering demo video...`, type: "log" as const, delay: 10 },
+      { text: `Done in 42s`, type: "success" as const, delay: 12 },
+    ],
+    code: codeSnippet,
+    metrics: scenes.slice(0, 5).map((s) => ({
+      label: s.scene_type.replace(/_/g, " "),
+      value: Math.round(s.duration_seconds),
+      max: 20,
+    })),
+  };
 }
 
 const pillStyle: CSSProperties = {

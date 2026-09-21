@@ -1,6 +1,14 @@
 import type { NextPage } from "next";
 import Head from "next/head";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
+import { Player } from "@remotion/player";
+import { Main } from "../remotion/MyComp/Main";
+import {
+  DURATION_IN_FRAMES,
+  VIDEO_FPS,
+  VIDEO_HEIGHT,
+  VIDEO_WIDTH,
+} from "../../types/constants";
 import { Button } from "../components/Button/Button";
 import { Spacing } from "../components/Spacing";
 
@@ -60,6 +68,19 @@ const TestGeneratePage: NextPage = () => {
   const [result, setResult] = useState("No request yet.");
   const [loading, setLoading] = useState(false);
 
+  const script = useMemo(() => {
+    try {
+      const json = JSON.parse(result);
+      if (json && typeof json.product_name === "string" && Array.isArray(json.scenes)) return json;
+    } catch {}
+    return null;
+  }, [result]);
+
+  const inputProps = useMemo(() => {
+    if (!script) return null;
+    return { title: script.product_name, tagline: script.tagline, scenes: script.scenes };
+  }, [script]);
+
   const generate = async () => {
     setLoading(true);
     setResult("Generating...");
@@ -106,6 +127,28 @@ const TestGeneratePage: NextPage = () => {
           </Button>
         </div>
         <Spacing />
+        {inputProps ? (
+          <>
+            <div style={{ borderRadius: 12, overflow: "hidden", margin: "8px 0 16px" }}>
+              <Player
+                component={Main}
+                inputProps={inputProps}
+                durationInFrames={DURATION_IN_FRAMES}
+                fps={VIDEO_FPS}
+                compositionHeight={VIDEO_HEIGHT}
+                compositionWidth={VIDEO_WIDTH}
+                style={{ width: "100%" }}
+                controls
+                autoPlay
+                loop
+              />
+            </div>
+            <p style={{ ...subtitle, margin: "0 0 20px" }}>
+              Live preview — this video is rendered in your browser from the script below.
+              MP4 export runs through Remotion Lambda (AWS credentials required, see deploy.mjs).
+            </p>
+          </>
+        ) : null}
         <pre style={pre}>{result}</pre>
       </main>
     </>
